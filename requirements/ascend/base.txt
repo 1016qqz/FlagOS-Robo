@@ -12,8 +12,9 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-# Ascend (NPU) placeholder -- filled in phase 3 (multi-chip adaptation).
-# Expected contents: torch_npu pin + CANN-matched wheels.
-# flagos_robo/platforms/platform_npu.py already targets this backend.
+# Requires a pre-installed CANN-compatible PyTorch stack.
 
 -r ../common.txt
+
+av==16.0.1
+dm-tree==0.1.9
