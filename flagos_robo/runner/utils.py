@@ -546,6 +546,22 @@ def get_nnodes(nnodes_from_hostfile=None, nnodes_from_args=None):
         return int(nnodes_from_args)
 
 
+def get_num_visible_devices(envs):
+    """Count devices from a *_VISIBLE_DEVICES variable."""
+    values = [v for k, v in (envs or {}).items() if k.endswith("_VISIBLE_DEVICES")]
+    if not values:
+        return None
+    if len(values) > 1:
+        raise ValueError("Multiple visible device variables are set.")
+    value = values[0]
+    if not isinstance(value, str):
+        return None
+    devices = [d for d in value.split(",") if d.strip()]
+    if not devices:
+        raise ValueError("No visible devices specified.")
+    return len(devices)
+
+
 def get_nproc_per_node(nproc_from_hostfile=None, nproc_from_args=None, num_visible_devices=None):
     if nproc_from_hostfile is not None and nproc_from_args is not None:
         nproc = min(nproc_from_hostfile, int(nproc_from_args))
