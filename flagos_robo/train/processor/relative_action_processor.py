@@ -31,10 +31,9 @@ action-queue anchoring) is not ported; ``enabled=True`` raises
 from dataclasses import dataclass, field
 from typing import Any
 
-from flagos_robo.models.configs.types import PipelineFeatureType, PolicyFeature
-
 from .core import EnvTransition
 from .pipeline import ProcessorStep, ProcessorStepRegistry
+from flagos_robo.models.configs.types import PipelineFeatureType, PolicyFeature
 
 
 @ProcessorStepRegistry.register("relative_actions_processor")
