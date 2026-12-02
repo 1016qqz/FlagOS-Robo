@@ -123,12 +123,7 @@ def apply_fsdp2(policy, device_mesh):
 
 
 def make_dataset(config: TrainConfig, policy_config: PreTrainedConfig):
-    # TODO: (yupu) Remove hard-coded video backend
-    # After not much testing, It feels like that `torchcodec` is more robust than `pyav`
-    # `pyav` crashes sometimes
-    # torchcodec depends on NVIDIA NVDEC which is not available on all platforms (e.g. MUSA);
-    # fall back to pyav for non-CUDA platforms.
-    video_backend = "torchcodec" if get_platform().name() == "cuda" else "pyav"
+    video_backend = get_platform().default_video_backend()
 
     # Leave the revision to None
     ds_meta = LeRobotDatasetMetadata(root=config.data.data_path, revision=None)

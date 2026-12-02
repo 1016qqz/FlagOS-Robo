@@ -179,7 +179,7 @@ def apply_fsdp(policy):
 def make_dataset(cfg: DataConfig, policy_config):
     # TODO: (yupu) Support image transforms
     enable_image_transform = False
-    video_backend = "torchcodec" if get_platform().name() == "cuda" else "pyav"
+    video_backend = get_platform().default_video_backend()
     image_transforms = ImageTransforms(cfg.image_transforms) if enable_image_transform else None
     # Leave the revision to None
     ds_meta = LeRobotDatasetMetadata(root=cfg.data_path, revision=None)
