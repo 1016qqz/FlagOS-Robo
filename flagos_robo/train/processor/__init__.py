@@ -70,10 +70,12 @@ from .policy_robot_bridge import (
     PolicyActionToRobotActionProcessorStep,
     RobotActionToPolicyActionProcessorStep,
 )
+from .relative_action_processor import AbsoluteActionsProcessorStep, RelativeActionsProcessorStep
 from .rename_processor import RenameObservationsProcessorStep
 from .tokenizer_processor import TokenizerProcessorStep
 
 __all__ = [
+    "AbsoluteActionsProcessorStep",
     "ActionProcessorStep",
     # "AddTeleopActionAsComplimentaryDataStep",
     # "AddTeleopEventsAsInfoStep",
@@ -110,6 +112,7 @@ __all__ = [
     "RobotAction",
     "RobotActionProcessorStep",
     "RobotObservation",
+    "RelativeActionsProcessorStep",
     "RenameObservationsProcessorStep",
     # "RewardClassifierProcessorStep",
     "RewardProcessorStep",
