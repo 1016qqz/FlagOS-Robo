@@ -1,6 +1,5 @@
 # Adapted from https://github.com/huggingface/lerobot/blob/main/src/lerobot/processor/relative_action_processor.py
 
-#!/usr/bin/env python
 
 # Copyright 2025 The HuggingFace Inc. team. All rights reserved.
 #
