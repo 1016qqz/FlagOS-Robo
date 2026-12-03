@@ -60,7 +60,7 @@ ALLOWED_UNDECLARED_IMPORTS: dict[str, str] = {
 IMPORT_TO_DIST: dict[str, str] = {
     "PIL": "pillow",
     "av": "av",
-    "cv2": "opencv-python",
+    "cv2": "opencv-python-headless",  # server/GPU env — headless variant, no GUI libs
     "yaml": "pyyaml",
     "sklearn": "scikit-learn",
     "huggingface_hub": "huggingface-hub",

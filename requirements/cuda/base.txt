@@ -47,3 +47,10 @@ flask_cors==6.0.2
 multi-storage-client==0.42.0
 qwen_vl_utils==0.0.14
 webdataset==1.0.2
+# albumentations + opencv-python-headless: required by gr00t_n1_7 image augmentation
+# pipeline (gr00t/data/dataset/base_dataset.py imports albumentations at module level;
+# opencv-python-headless is the server/GPU-safe variant — no GUI libs required).
+# Pins match upstream Isaac-GR00T pyproject.toml (albumentations==1.4.18;
+# opencv-python-headless>=4.5,<4.13 is the upstream declared range).
+albumentations==1.4.18
+opencv-python-headless>=4.5,<4.13

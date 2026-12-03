@@ -138,13 +138,15 @@ class MetricsTracker:
     def step(self) -> None:
         """
         Updates metrics that depend on 'step' for one step.
+
+        ``batch_size`` passed to the constructor is the GLOBAL batch size
+        (per-GPU batch * world_size); every trainer computes it that way, and
+        the resume path in ``__init__`` (``steps * batch_size``) assumes the
+        same. Do not multiply by world_size again here.
         """
-        import torch.distributed as dist
-
         self.steps += 1
-        num_processes = dist.get_world_size() if dist.is_initialized() else 1
 
-        self.samples += self._batch_size * num_processes
+        self.samples += self._batch_size
         self.episodes = self.samples / self._avg_samples_per_ep
         self.epochs = self.samples / self._num_frames
 

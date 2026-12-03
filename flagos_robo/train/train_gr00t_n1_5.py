@@ -25,8 +25,6 @@ import numpy as np
 import torch
 import torch.distributed as dist
 from omegaconf import DictConfig, OmegaConf
-from torch.distributed._composable.fsdp import MixedPrecisionPolicy, fully_shard
-from torch.distributed.device_mesh import init_device_mesh
 from torch.optim import Optimizer
 
 import flagos_robo.models.vla.gr00t_n1_5.processor_gr00t  # noqa: F401  register GR00T processor steps
@@ -43,6 +41,7 @@ from flagos_robo.train.datasets.lerobot_dataset import (
 from flagos_robo.train.datasets.utils import dataset_to_policy_features
 from flagos_robo.train.processor import PolicyProcessorPipeline
 from flagos_robo.train.train_config import TrainConfig
+from flagos_robo.train.utils.fsdp import build_fsdp_mesh, resolve_topology, shard_policy
 from flagos_robo.train.utils.logging_utils import (
     AverageMeter,
     MetricsTracker,
@@ -97,7 +96,7 @@ def set_seed(seed: int):
         torch.backends.cuda.matmul.allow_tf32 = False
 
 
-def apply_fsdp2(policy, device_mesh):
+def apply_fsdp2(policy, device_mesh, fsdp_config):
     """Apply FSDP2 sharding to Gr00tN15.
 
     Uses a MixedPrecisionPolicy that matches DeepSpeed bf16 behavior:
@@ -106,20 +105,15 @@ def apply_fsdp2(policy, device_mesh):
     # Cast everything to fp32 first so the root param group has uniform dtype.
     policy = policy.float()
 
-    # TODO: (yupu) check `reduce_dtype=torch.float32`
-    mp_policy = MixedPrecisionPolicy(
-        param_dtype=torch.bfloat16,
-        reduce_dtype=torch.bfloat16,
+    return shard_policy(
+        policy,
+        mesh=device_mesh,
+        config=fsdp_config,
+        blocks=policy.fsdp_units(),
+        default_param_dtype=torch.bfloat16,
+        default_reduce_dtype=torch.bfloat16,
+        default_root_reshard=True,
     )
-    fsdp_config = {"mesh": device_mesh, "mp_policy": mp_policy}
-
-    # reshard_after_forward=False keeps params unsharded during forward+backward
-    reshard = False
-
-    for unit in policy.fsdp_units():
-        fully_shard(unit, **fsdp_config, reshard_after_forward=reshard)
-
-    fully_shard(policy, **fsdp_config)
 
 
 def make_dataset(config: TrainConfig, policy_config: PreTrainedConfig):
@@ -447,9 +441,41 @@ def main(config: TrainConfig, seed: int):
     num_frames = dataset.num_frames
     num_episodes = dataset.num_episodes
 
+    # --- Activation checkpointing (wired, intentionally disabled) ---
+    # GR00T N1.5 at the current model size fits in H800 HBM without recomputation,
+    # so activation checkpointing is left OFF. The call below is the complete,
+    # correct wiring; un-comment it to trade ~30% step time for activation memory.
+    #
+    # Placement rule: it MUST run BEFORE apply_fsdp2(). apply_activation_checkpointing
+    # REPLACES target submodules in place (ptd_checkpoint_wrapper), and fully_shard
+    # installs hooks on the modules it sees, so swapping modules afterwards would
+    # leave the FSDP2 hooks attached to orphaned objects.
+    #
+    # units=policy.fsdp_units() reuses the SAME module list that apply_fsdp2 shards
+    # (train_gr00t_n1_5.py passes blocks=policy.fsdp_units() to shard_policy), which
+    # is the torchtitan convention: one checkpoint boundary per FSDP unit. Unlike pi,
+    # GR00T's fsdp_units() is live code, so no checkpoint_patterns override is needed.
+    #
+    # To enable, set in the task yaml:
+    #     system.activation_checkpoint.mode: full        # or "selective"
+    # ("selective" additionally reads selective_ac_option: "2" = every 2nd unit,
+    #  or "op" = per-op SAC. "memory_budget" additionally requires torch.compile.)
+    #
+    # from flagos_robo.train.utils.activation_checkpoint import (
+    #     apply_activation_checkpointing,
+    # )
+    #
+    # apply_activation_checkpointing(
+    #     policy,
+    #     config.system.activation_checkpoint,
+    #     units=policy.fsdp_units(),
+    #     model_compile_enabled=False,
+    # )
+
     # --- Apply FSDP2 ---
-    device_mesh = init_device_mesh(get_platform().name(), (world_size,))
-    apply_fsdp2(policy, device_mesh)
+    fsdp_topology = resolve_topology(config.system.fsdp, world_size)
+    device_mesh = build_fsdp_mesh(get_platform().name(), fsdp_topology)
+    apply_fsdp2(policy, device_mesh, config.system.fsdp)
 
     # Setup optimizer and scheduler (applies freeze config internally)
     optimizer, lr_scheduler = setup_optimizer_and_scheduler(policy, config)

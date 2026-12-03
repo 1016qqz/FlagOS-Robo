@@ -21,6 +21,11 @@ system:
   shuffle: false
   num_workers: 4
 
+  # Optional FSDP2 overrides (all fields have defaults; omit the block to keep defaults).
+  # fsdp:
+  #   reduce_dtype: bfloat16   # halve reduce-scatter buffer; fp32 master weights unaffected
+  #   root_reshard_after_forward: true  # ZeRO-3; default false (ZeRO-2)
+
   checkpoint:
     output_directory: ${experiment.exp_dir}
     # Whether to save checkpoint

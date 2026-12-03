@@ -25,13 +25,6 @@ import numpy as np
 import torch
 import torch.distributed as dist
 from omegaconf import OmegaConf
-from torch.distributed.fsdp import (
-    FullyShardedDataParallel as FSDP,
-    MixedPrecision,
-    MixedPrecisionPolicy,
-    ShardingStrategy,
-    fully_shard,
-)
 from torch.optim import Optimizer
 from typing_extensions import Unpack
 
@@ -62,7 +55,8 @@ from flagos_robo.train.processor.converters import (
     transition_to_batch,
     transition_to_policy_action,
 )
-from flagos_robo.train.train_config import DataConfig, TrainConfig
+from flagos_robo.train.train_config import DataConfig, FSDPConfig, TrainConfig
+from flagos_robo.train.utils.fsdp import build_fsdp_mesh, resolve_topology, shard_policy
 from flagos_robo.train.utils.logging_utils import AverageMeter, MetricsTracker
 from flagos_robo.train.utils.optim_setup import CosineDecayWithWarmupSchedulerConfig
 from flagos_robo.train.utils.training_runtime import (
@@ -109,13 +103,11 @@ def init_distributed():
     return local_rank
 
 
-def apply_fsdp(policy):
+def apply_fsdp(policy, fsdp_config: FSDPConfig | None = None):
     """Shard the policy for data-parallel training.
 
-    FSDP_IMPL selects the implementation:
-      "fsdp2" (default) -- torch.distributed.fsdp.fully_shard, per-parameter
-          DTensor sharding, applied in place on the root module only.
-      "fsdp1" -- legacy FullyShardedDataParallel wrapper.
+    Uses torch.distributed.fsdp.fully_shard (FSDP2): per-parameter DTensor
+    sharding, applied in place on the root module only.
 
     Only the root module is sharded. The pi0/pi0.5 decoder forward reaches into
     submodule weights directly (modeling_pi0.py builds its own attention loop),
@@ -127,31 +119,34 @@ def apply_fsdp(policy):
     parameters unsharded between forward and backward, shard only gradients and
     optimizer state.
     """
-    impl = os.environ.get("FSDP_IMPL", "fsdp2").lower()
+    fsdp_config = fsdp_config or FSDPConfig()
+    topology = resolve_topology(fsdp_config, dist.get_world_size())
 
-    if impl == "fsdp1":
-        mp_policy = MixedPrecision(
-            param_dtype=torch.bfloat16,
-            reduce_dtype=torch.float32,
-            buffer_dtype=torch.bfloat16,
-        )
-        return FSDP(
-            policy,
-            sharding_strategy=ShardingStrategy.SHARD_GRAD_OP,
-            mixed_precision=mp_policy,
-            device_id=get_platform().current_device(),
-            use_orig_params=True,
-        )
-
-    if impl != "fsdp2":
-        raise ValueError(f"Unknown FSDP_IMPL: {impl!r}. Use 'fsdp2' or 'fsdp1'.")
-
-    mp_policy = MixedPrecisionPolicy(
-        param_dtype=torch.bfloat16,
-        reduce_dtype=torch.float32,
+    mesh = build_fsdp_mesh(get_platform().name(), topology)
+    return shard_policy(
+        policy,
+        mesh=mesh,
+        config=fsdp_config,
+        blocks=[],  # PI reaches into decoder weights directly; root-only is required.
+        default_param_dtype=torch.bfloat16,
+        # fp32 keeps the FSDP1 gradient-reduction semantics above byte-for-byte,
+        # so the FSDP2 port changes nothing numerically by default.
+        # Cost of that default: with blocks=[] there is ONE root unit, so torch's
+        # foreach_reduce allocates the reduce-scatter staging buffer for the whole
+        # UNSHARDED gradient set -- sum(padded_unsharded_numel) * itemsize, which
+        # does NOT shrink as you add ranks. At peak the bf16 gradients and the
+        # fp32 staging buffer are resident together.
+        # Set `system.fsdp.reduce_dtype: bfloat16` in the task yaml to halve that
+        # buffer (itemsize 4 -> 2). It only changes the wire/accumulation dtype of
+        # the reduce-scatter; foreach_reduce casts back before writing .grad, so
+        # the fp32 master copy in the optimizer is untouched.
+        # If memory is the real bottleneck, the bigger lever is
+        # `system.fsdp.root_reshard_after_forward: true` (ZeRO-2 -> ZeRO-3):
+        # default_root_reshard=False keeps all parameters unsharded between
+        # forward and backward, which costs far more than the staging buffer.
+        default_reduce_dtype=torch.float32,
+        default_root_reshard=False,
     )
-    fully_shard(policy, mp_policy=mp_policy, reshard_after_forward=False)
-    return policy
 
 
 # TODO: (yupu) Re-enable wandb
@@ -425,7 +420,7 @@ def update_policy(
     lock=None,
 ) -> MetricsTracker:
     """Run the PI optimizer step while retaining its FSDP1 unwrap and grad order."""
-    policy_model = policy.module if isinstance(policy, FSDP) else policy
+    policy_model = policy
     return run_training_step(
         train_metrics,
         policy,
@@ -560,7 +555,38 @@ def main(config: TrainConfig, seed: int):
         **postprocessor_kwargs,
     )
 
-    policy = apply_fsdp(policy)
+    # --- Activation checkpointing (wired, intentionally disabled) ---
+    # pi0/pi0.5 at the current model size fits in H800 HBM without recomputation,
+    # so activation checkpointing is left OFF. The call below is the complete,
+    # correct wiring; un-comment it to trade ~30% step time for activation memory.
+    #
+    # Placement rule: it MUST run BEFORE apply_fsdp(). apply_activation_checkpointing
+    # REPLACES target submodules in place (ptd_checkpoint_wrapper), and fully_shard
+    # installs hooks on the modules it sees, so swapping modules afterwards would
+    # leave the FSDP2 hooks attached to orphaned objects.
+    #
+    # units=[] is deliberate, and it means `checkpoint_patterns` is the only usable
+    # selector for pi: with units=None/[] and no patterns, apply_activation_checkpointing
+    # finds no targets and returns a no-op (activation_checkpoint.py:117-126). pi's
+    # fsdp_units() is dead code (see modeling_pi0.py fsdp_units docstring) because
+    # modeling_pi0.py hand-writes the decoder attention loop. So to actually enable
+    # this, set in the task yaml:
+    #     system.activation_checkpoint.mode: full          # or "selective"
+    #     system.activation_checkpoint.checkpoint_patterns: ["model\\.paligemma.*layers\\.\\d+$"]
+    # and verify the regex matches by printing the resolved target FQNs first.
+    #
+    # from flagos_robo.train.utils.activation_checkpoint import (
+    #     apply_activation_checkpointing,
+    # )
+    #
+    # apply_activation_checkpointing(
+    #     policy,
+    #     config.system.activation_checkpoint,
+    #     units=[],
+    #     model_compile_enabled=False,
+    # )
+
+    policy = apply_fsdp(policy, config.system.fsdp)
 
     # Convert optimizer_betas to tuple if it's a list
     optimizer_betas = config.model.optimizer.betas
@@ -712,7 +738,7 @@ def main(config: TrainConfig, seed: int):
                 config=config,
                 step=step,
                 policy=policy,
-                policy_to_save=policy.module if isinstance(policy, FSDP) else policy,
+                policy_to_save=policy,
                 optimizer=optimizer,
                 lr_scheduler=lr_scheduler,
                 preprocessor=preprocessor,

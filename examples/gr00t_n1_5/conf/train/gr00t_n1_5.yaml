@@ -21,6 +21,16 @@ system:
   shuffle: true
   num_workers: 8
 
+  # Optional FSDP2 overrides (defaults: param bf16, reduce bf16, root resharding ON,
+  # per-block wrapping via fsdp_units — unlike pi0/pi0.5 which are root-only).
+  # fsdp:
+  #   param_dtype: bfloat16
+  #   reduce_dtype: bfloat16
+  #   block_reshard_after_forward: false
+  #   root_reshard_after_forward: true
+  #   shard_degree: -1        # -1 infers from world_size; set both only for HSDP
+  #   replicate_degree: -1
+
   checkpoint:
     output_directory: ${experiment.exp_dir}
     save_checkpoint: true
