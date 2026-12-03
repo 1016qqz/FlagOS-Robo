@@ -154,10 +154,20 @@ def load_nested_dataset(
         raise FileNotFoundError(f"Provided directory does not contain any parquet file: {pq_dir}")
 
     with SuppressProgressBars():
-        # When no filtering needed, Dataset uses memory-mapped loading for efficiency
-        # PyArrow loads the entire dataset into memory
         if episodes is None:
-            return Dataset.from_parquet([str(path) for path in paths], features=features)
+            # Use pyarrow directly to avoid datasets.Features.from_arrow_schema
+            # choking on legacy 'List' type written by older lerobot versions.
+            # Also strip parquet key-value metadata so Dataset() does not
+            # call from_arrow_schema on the embedded (legacy) schema.
+            arrow_dataset = pa_ds.dataset(paths, format="parquet")
+            table = arrow_dataset.to_table()
+            if features is not None:
+                table = table.cast(features.arrow_schema)
+            # Remove embedded HuggingFace metadata to avoid Features.from_dict
+            # failing on legacy type names (e.g. 'List' → 'Sequence').
+            new_schema = table.schema.remove_metadata()
+            table = table.cast(new_schema)
+            return Dataset(table)
 
         arrow_dataset = pa_ds.dataset(paths, format="parquet")
         filter_expr = pa_ds.field("episode_index").isin(episodes)
@@ -474,6 +484,27 @@ def hf_transform_to_torch(items_dict: dict[str, list[Any]]) -> dict[str, list[to
             items_dict[key] = [to_tensor(img) for img in items_dict[key]]
         elif first_item is None:
             pass
+        elif isinstance(first_item, dict):
+            # Arrow-encoded image: {"bytes": ..., "path": ...}
+            # Decode bytes -> PIL -> ToTensor
+            import io as _io
+
+            from PIL import Image as _PILImg
+            from torchvision import transforms as _tvt
+
+            _to_tensor = _tvt.ToTensor()
+
+            def _decode(x):
+                if isinstance(x, dict):
+                    b = x.get("bytes")
+                    if b is not None:
+                        return _to_tensor(_PILImg.open(_io.BytesIO(b)).convert("RGB"))
+                    p = x.get("path")
+                    if p is not None:
+                        return _to_tensor(_PILImg.open(p).convert("RGB"))
+                return torch.tensor(x)
+
+            items_dict[key] = [_decode(x) for x in items_dict[key]]
         else:
             items_dict[key] = [
                 x if isinstance(x, str) else torch.tensor(x) for x in items_dict[key]

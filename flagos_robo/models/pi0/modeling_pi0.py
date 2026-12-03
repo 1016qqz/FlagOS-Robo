@@ -920,6 +920,25 @@ class PI0Policy(TrainablePolicy[tuple[Tensor, dict]]):
         self.reset()
 
     def fsdp_units(self):
+        """Candidate FSDP wrap units -- currently NOT used for sharding.
+
+        train_pi.py passes ``blocks=[]`` to shard_policy, i.e. pi0/pi0.5 is wrapped
+        as a SINGLE root FSDP2 unit, so this list has no caller in the training path.
+
+        Why it cannot be used yet: ``PaliGemmaWithExpertModel.forward`` hand-writes
+        the decoder attention loop and reaches into per-layer weights directly
+        (``layers[i].self_attn.q_proj.weight`` and friends) instead of calling
+        ``layer(...)``. Wrapping those layers as separate FSDP2 units makes their
+        parameters DTensors that are only all-gathered inside the layer's own
+        pre-forward hook -- which never fires -- producing
+        ``RuntimeError: aten.mm.default got mixed torch.Tensor and DTensor``.
+
+        Kept for two reasons: (a) it is the correct unit list the moment that manual
+        loop is rewritten to call the layer modules, and (b) it is the natural
+        ``units=`` argument for activation checkpointing, which has the same
+        per-block granularity requirement (see the commented-out
+        apply_activation_checkpointing call in train_pi.py).
+        """
         pwe = self.model.paligemma_with_expert
         units = []
         units.append(pwe.paligemma.model.vision_tower)

@@ -165,6 +165,30 @@ class ActivationCheckpointConfig(BaseModel):
     checkpoint_patterns: list[str] | None = None
 
 
+class FSDPConfig(BaseModel):
+    """Data-parallel topology and FSDP2 precision; ``-1`` infers the degree."""
+
+    # Reject unknown keys instead of pydantic's default of ignoring them. Every
+    # field here is a performance/memory knob whose absence is a valid state, so
+    # a misspelled key would otherwise fall back to the default silently -- the
+    # run would simply train slower or fatter with no error to notice.
+    model_config = {"extra": "forbid"}
+
+    shard_degree: int = -1
+    replicate_degree: int = -1
+    param_dtype: Literal["float32", "bfloat16", "float16"] | None = None
+    reduce_dtype: Literal["float32", "bfloat16", "float16"] | None = None
+    block_reshard_after_forward: bool = False
+    root_reshard_after_forward: bool | None = None
+    # Move sharded parameters/gradients to host memory between uses
+    # (FSDP2 CPUOffloadPolicy). Trades HBM for PCIe traffic on every step, so it
+    # is off by default and only worth it when the run is otherwise OOM.
+    cpu_offload: bool = False
+    # Keep the optimizer step on GPU while parameters live on CPU. Only
+    # meaningful when cpu_offload is true; FSDP2 ignores it otherwise.
+    cpu_offload_pin_memory: bool = True
+
+
 class SystemConfig(BaseModel):
     """Training loop configuration"""
 
@@ -182,6 +206,7 @@ class SystemConfig(BaseModel):
     activation_checkpoint: ActivationCheckpointConfig = Field(
         default_factory=ActivationCheckpointConfig
     )
+    fsdp: FSDPConfig = Field(default_factory=FSDPConfig)
     raw: DictConfig | None = Field(default=None, exclude=True)
 
     def __getattr__(self, name):
@@ -273,7 +298,11 @@ class ModelConfig(BaseModel):
     @field_validator("model_name")
     @classmethod
     def validate_model_name(cls, v):
-        valid_names = {"pi0", "pi0.5", "qwen_gr00t", "gr00t_n1_5"}
+        # These are matched against PreTrainedConfig._registry by
+        # pretrained_config.py:180-183, which normalizes with
+        # model_name.replace("_", "").lower() and compares to type_name.lower().
+        # So "gr00t_n1_7" -> "gr00tn17" -> Gr00tN17Config (type_name "Gr00tN17").
+        valid_names = {"pi0", "pi0.5", "qwen_gr00t", "gr00t_n1_5", "gr00t_n1_7"}
         if v not in valid_names:
             raise ValueError(f"Invalid model_name: {v}. Must be one of {valid_names}")
         return v
