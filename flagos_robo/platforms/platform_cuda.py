@@ -14,6 +14,8 @@
 #
 # Migrated from FlagScale flagscale/platforms/platform_cuda.py @ baseline f8e9a62c.
 
+import importlib.util
+
 import torch
 
 from .platform_base import PlatformBase
@@ -61,3 +63,6 @@ class PlatformCUDA(PlatformBase):
 
     def amp_device_type(self) -> str:
         return "cuda"
+
+    def default_video_backend(self) -> str:
+        return "torchcodec" if importlib.util.find_spec("torchcodec") else "pyav"

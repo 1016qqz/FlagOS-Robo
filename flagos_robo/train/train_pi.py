@@ -179,9 +179,7 @@ def apply_fsdp(policy):
 def make_dataset(cfg: DataConfig, policy_config):
     # TODO: (yupu) Support image transforms
     enable_image_transform = False
-    # TODO: (yupu) Remove hard-coded video backend
-    video_backend = "torchcodec"
-
+    video_backend = get_platform().default_video_backend()
     image_transforms = ImageTransforms(cfg.image_transforms) if enable_image_transform else None
     # Leave the revision to None
     ds_meta = LeRobotDatasetMetadata(root=cfg.data_path, revision=None)

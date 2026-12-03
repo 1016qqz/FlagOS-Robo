@@ -113,6 +113,14 @@ class PlatformBase(ABC):
 
     # ---- Compatibility ----
 
+    def default_video_backend(self) -> str:
+        """Return the default video decoding backend for this platform.
+
+        'pyav' is a hard dependency on every platform; platforms with a
+        preferred optional decoder (e.g. torchcodec) override this.
+        """
+        return "pyav"
+
     def supports_distributions_on_device(self) -> bool:
         """Whether torch.distributions (e.g. Beta) can run directly on this device.
 
