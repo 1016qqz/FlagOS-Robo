@@ -18,7 +18,7 @@ import json
 import torch
 from omegaconf import DictConfig, OmegaConf
 
-from flagos_robo.inference.utils import load_image, load_state_from_file
+from flagos_robo.inference.utils.input_loading import load_image, load_state_from_file
 from flagos_robo.logger import logger
 from flagos_robo.models.configs.types import FeatureType, NormalizationMode, PolicyFeature
 from flagos_robo.models.pi0.configuration_pi0 import PI0Config
