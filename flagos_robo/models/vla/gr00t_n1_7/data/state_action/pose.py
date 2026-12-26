@@ -21,13 +21,15 @@
 from __future__ import annotations
 
 from enum import Enum
-from typing import Optional, TypeVar, Union
+from typing import TYPE_CHECKING, TypeVar
 
-from flagos_robo.models.vla.gr00t_n1_7.data.types import ActionFormat
 import numpy as np
-from numpy.typing import NDArray
 from scipy.spatial.transform import Rotation
 
+from flagos_robo.models.vla.gr00t_n1_7.data.types import ActionFormat
+
+if TYPE_CHECKING:
+    from numpy.typing import NDArray
 
 # TypeVar for self-type preservation in Pose operations
 PoseT = TypeVar("PoseT", bound="Pose")
@@ -215,8 +217,8 @@ class JointPose(Pose):
 
     def __init__(
         self,
-        joints: Union[list, np.ndarray],
-        joint_names: Optional[list] = None,
+        joints: list | np.ndarray,
+        joint_names: list | None = None,
     ):
         """
         Initialize a joint pose.
@@ -308,7 +310,7 @@ class JointPose(Pose):
             return False
         return np.allclose(self.joints, other.joints) and self.joint_names == other.joint_names
 
-    def __getitem__(self, index) -> Union[float, NDArray[np.float64]]:
+    def __getitem__(self, index) -> float | NDArray[np.float64]:
         """Allow indexing: joint_pose[0] returns first joint value"""
         return self.joints[index]
 
@@ -373,11 +375,11 @@ class EndEffectorPose(Pose):
 
     def __init__(
         self,
-        translation: Optional[Union[list, np.ndarray]] = None,
-        rotation: Optional[Union[list, np.ndarray]] = None,
-        rotation_type: Optional[str] = None,
-        rotation_order: Optional[str] = None,
-        homogeneous: Optional[np.ndarray] = None,
+        translation: list | np.ndarray | None = None,
+        rotation: list | np.ndarray | None = None,
+        rotation_type: str | None = None,
+        rotation_order: str | None = None,
+        homogeneous: np.ndarray | None = None,
         degrees: bool = True,
     ):
         """
@@ -395,7 +397,7 @@ class EndEffectorPose(Pose):
         super().__init__()
 
         # Cache for homogeneous matrix
-        self._homogeneous_cache: Optional[NDArray[np.float64]] = None
+        self._homogeneous_cache: NDArray[np.float64] | None = None
         self._cache_valid = False
 
         # Handle homogeneous matrix input
@@ -474,9 +476,9 @@ class EndEffectorPose(Pose):
 
     def _set_rotation(
         self,
-        rotation: Union[list, np.ndarray],
+        rotation: list | np.ndarray,
         rotation_type: str,
-        rotation_order: Optional[str] = None,
+        rotation_order: str | None = None,
         degrees: bool = True,
     ):
         """Internal method to set rotation from various representations"""
@@ -586,7 +588,7 @@ class EndEffectorPose(Pose):
     def to_rotation(
         self,
         rotation_type: str,
-        rotation_order: Optional[str] = None,
+        rotation_order: str | None = None,
         degrees: bool = True,
     ) -> np.ndarray:
         """
@@ -643,9 +645,9 @@ class EndEffectorPose(Pose):
 
     def set_rotation(
         self,
-        rotation: Union[list, np.ndarray],
+        rotation: list | np.ndarray,
         rotation_type: str,
-        rotation_order: Optional[str] = None,
+        rotation_order: str | None = None,
         degrees: bool = True,
     ):
         """

@@ -27,7 +27,6 @@ from flagos_robo.models.vla.gr00t_n1_7.data.types import (
     ModalityConfig,
 )
 
-
 MODALITY_CONFIGS = {
     ##### Pre-registered pretrain configurations #####
     "oxe_droid_relative_eef_relative_joint": {

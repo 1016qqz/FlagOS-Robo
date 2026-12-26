@@ -18,36 +18,39 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-from copy import deepcopy
 import json
 import os
-from pathlib import Path
 import random
 import re
-from typing import Any, Dict
 import warnings
+from copy import deepcopy
+from pathlib import Path
+from typing import Any
 
 import albumentations as A
 import numpy as np
-from PIL import Image
 import torch
 import torchvision.transforms.v2 as transforms
+from PIL import Image
 from transformers import AutoProcessor
 from transformers.feature_extraction_utils import BatchFeature
 from transformers.utils import cached_file
-
-from flagos_robo.models.vla.gr00t_n1_7.data.embodiment_configs import ModalityConfig
-from flagos_robo.models.vla.gr00t_n1_7.data.embodiment_tags import EmbodimentTag
-from flagos_robo.models.vla.gr00t_n1_7.data.interfaces import BaseProcessor
-from flagos_robo.models.vla.gr00t_n1_7.data.state_action.state_action_processor import StateActionProcessor
-from flagos_robo.models.vla.gr00t_n1_7.data.utils import parse_modality_configs, to_json_serializable
 
 from .image_augmentations import (
     apply_with_replay,
     build_image_transformations,
     build_image_transformations_albumentations,
 )
-
+from flagos_robo.models.vla.gr00t_n1_7.data.embodiment_configs import ModalityConfig
+from flagos_robo.models.vla.gr00t_n1_7.data.embodiment_tags import EmbodimentTag
+from flagos_robo.models.vla.gr00t_n1_7.data.interfaces import BaseProcessor
+from flagos_robo.models.vla.gr00t_n1_7.data.state_action.state_action_processor import (
+    StateActionProcessor,
+)
+from flagos_robo.models.vla.gr00t_n1_7.data.utils import (
+    parse_modality_configs,
+    to_json_serializable,
+)
 
 try:
     from transformers import Qwen3VLProcessor
@@ -100,7 +103,7 @@ class Gr00tN1d7DataCollator:
         self.model_type = model_type
         self.model_name = model_name
 
-    def __call__(self, features: list[Dict[str, Any]]) -> BatchFeature:
+    def __call__(self, features: list[dict[str, Any]]) -> BatchFeature:
         batch = {}
         keys = list(set().union(*(elem.keys() for elem in features)))
 
@@ -150,8 +153,8 @@ class Gr00tN1d7Processor(BaseProcessor):
         statistics: (dict[str, dict[str, dict[str, dict[str, list[float]]]]] | None) = None,
         use_percentiles: bool = False,
         clip_outliers: bool = True,
-        image_crop_size: list[int] = None,
-        image_target_size: list[int] = None,
+        image_crop_size: list[int] | None = None,
+        image_target_size: list[int] | None = None,
         shortest_image_edge: int = 256,
         crop_fraction: float = 0.95,
         random_rotation_angle: int | None = None,

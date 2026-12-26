@@ -36,9 +36,9 @@ def register_model_config(shortname: str, configtype: type) -> None:
 # register_model_config` re-enters this module while it is still initialising,
 # so the name has to be bound before the chain starts.  Moving these lines up
 # turns the package into an ImportError at first import.
-from flagos_robo.models.vla.gr00t_n1_7.configuration_gr00t_n1_7 import (  # noqa: E402
+from flagos_robo.models.vla.gr00t_n1_7.configuration_gr00t_n1_7 import (
     Gr00tN17Config,
 )
-from flagos_robo.models.vla.gr00t_n1_7.modeling_gr00t_n1_7 import Gr00tN17  # noqa: E402
+from flagos_robo.models.vla.gr00t_n1_7.modeling_gr00t_n1_7 import Gr00tN17
 
 __all__ = ["MODEL_CONFIG_TYPES", "register_model_config", "Gr00tN17Config", "Gr00tN17"]

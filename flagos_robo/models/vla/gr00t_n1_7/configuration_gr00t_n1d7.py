@@ -18,9 +18,9 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
+import json
 from dataclasses import MISSING, asdict, dataclass, field, is_dataclass
 from enum import Enum
-import json
 from pathlib import Path
 
 import torch

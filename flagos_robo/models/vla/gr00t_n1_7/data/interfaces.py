@@ -85,7 +85,7 @@ class BaseProcessor(ProcessorMixin):
             dict[str, dict[str, ModalityConfig]]: The modality configurations, where
                 modality_configs[embodiment_tag][modality] = ModalityConfig
         """
-        return getattr(self, "modality_configs")
+        return self.modality_configs
 
 
 class ShardedDataset(ABC):

@@ -34,11 +34,7 @@ def _read(path: Path) -> str:
 def test_both_fsdp_accessors_exist() -> None:
     """fsdp_units() and its asserting wrapper are both defined."""
     tree = ast.parse(_read(MODELING))
-    names = {
-        node.name
-        for node in ast.walk(tree)
-        if isinstance(node, ast.FunctionDef)
-    }
+    names = {node.name for node in ast.walk(tree) if isinstance(node, ast.FunctionDef)}
     assert "fsdp_units" in names
     assert "assert_fsdp_units_nonempty" in names
 

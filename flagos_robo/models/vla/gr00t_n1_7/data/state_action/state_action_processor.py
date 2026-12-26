@@ -30,13 +30,18 @@ Handles:
 
 from copy import deepcopy
 
+import numpy as np
+
 from flagos_robo.models.vla.gr00t_n1_7.data.embodiment_configs import (
     ActionFormat,
     ActionRepresentation,
     ActionType,
     ModalityConfig,
 )
-from flagos_robo.models.vla.gr00t_n1_7.data.state_action.action_chunking import EndEffectorActionChunk, JointActionChunk
+from flagos_robo.models.vla.gr00t_n1_7.data.state_action.action_chunking import (
+    EndEffectorActionChunk,
+    JointActionChunk,
+)
 from flagos_robo.models.vla.gr00t_n1_7.data.state_action.pose import EndEffectorPose, JointPose
 from flagos_robo.models.vla.gr00t_n1_7.data.utils import (
     apply_sin_cos_encoding,
@@ -47,7 +52,6 @@ from flagos_robo.models.vla.gr00t_n1_7.data.utils import (
     unnormalize_values_meanstd,
     unnormalize_values_minmax,
 )
-import numpy as np
 
 
 class StateActionProcessor:

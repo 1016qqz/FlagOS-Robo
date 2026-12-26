@@ -19,23 +19,26 @@
 # limitations under the License.
 
 import logging
-from typing import Any, Tuple
+from typing import Any
 
 import torch
+import torch.nn.functional as F
+import tree
 from torch import nn
 from torch.distributions import Beta
-import torch.nn.functional as F
 from transformers import AutoConfig, AutoModel, PreTrainedModel
 from transformers.feature_extraction_utils import BatchFeature
-import tree
 
 from flagos_robo.models.vla.gr00t_n1_7.configuration_gr00t_n1d7 import Gr00tN1d7Config
-from flagos_robo.models.vla.gr00t_n1_7.modules.dit import AlternateVLDiT, DiT, SelfAttentionTransformer
+from flagos_robo.models.vla.gr00t_n1_7.modules.dit import (
+    AlternateVLDiT,
+    DiT,
+    SelfAttentionTransformer,
+)
 from flagos_robo.models.vla.gr00t_n1_7.modules.embodiment_conditioned_mlp import (
     CategorySpecificMLP,
     MultiEmbodimentActionEncoder,
 )
-
 
 logger = logging.getLogger(__name__)
 
@@ -541,7 +544,7 @@ class Gr00tN1d7(PreTrainedModel):
             transformers_loading_kwargs=transformers_loading_kwargs,
         )
 
-    def prepare_input(self, inputs: dict) -> Tuple[BatchFeature, BatchFeature]:
+    def prepare_input(self, inputs: dict) -> tuple[BatchFeature, BatchFeature]:
         """Prepare inputs for backbone and action head."""
 
         # NOTE -- currently the eval code doesn't use collator, so we need to add it here

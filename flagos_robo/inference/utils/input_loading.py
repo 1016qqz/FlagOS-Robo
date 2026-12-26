@@ -14,10 +14,11 @@
 
 import torch
 from PIL import Image
-from torchvision import transforms
 
 
 def load_image(image_path: str) -> torch.Tensor:
+    from torchvision import transforms
+
     img = Image.open(image_path).convert("RGB")
     img_tensor = transforms.ToTensor()(img)
     if img_tensor.dim() == 3:

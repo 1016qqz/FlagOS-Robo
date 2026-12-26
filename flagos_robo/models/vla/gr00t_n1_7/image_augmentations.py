@@ -18,8 +18,8 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-from typing import Sequence
 import warnings
+from collections.abc import Sequence
 
 import albumentations as A
 import cv2
@@ -542,7 +542,7 @@ class LetterBoxTransform:
             )
 
             # Reshape back to original leading dimensions
-            output_shape = leading_dims + [c, max_dim, max_dim]
+            output_shape = [*leading_dims, c, max_dim, max_dim]
             padded_img = padded_img.reshape(output_shape)
         else:
             # Simple case: just (C, H, W)

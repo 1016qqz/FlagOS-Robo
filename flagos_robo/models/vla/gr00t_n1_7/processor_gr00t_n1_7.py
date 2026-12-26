@@ -429,8 +429,7 @@ class GrootN17VlmEncodeStep(ProcessorStep):
 
                 out, _ = apply_with_replay(self._image_transform(), images)
                 images = [
-                    Image.fromarray(t.permute(1, 2, 0).cpu().numpy().astype(np.uint8))
-                    for t in out
+                    Image.fromarray(t.permute(1, 2, 0).cpu().numpy().astype(np.uint8)) for t in out
                 ]
             conversation = [
                 {

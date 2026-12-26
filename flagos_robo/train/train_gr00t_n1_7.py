@@ -425,7 +425,9 @@ def main(config: TrainConfig, seed: int):
 
     local_rank = int(os.environ["LOCAL_RANK"])
     get_platform().set_device(local_rank)
-    dist.init_process_group(backend=get_platform().dist_backend(), device_id=torch.device("cuda", local_rank))
+    dist.init_process_group(
+        backend=get_platform().dist_backend(), device_id=torch.device("cuda", local_rank)
+    )
     device = get_platform().device(local_rank)
     rank = dist.get_rank()
     world_size = dist.get_world_size()
