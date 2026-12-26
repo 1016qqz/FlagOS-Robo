@@ -196,6 +196,11 @@ class Policy:
         t_s = time.perf_counter()
         pretrained_dir: str = self.config_engine.model
         runtime_device = getattr(self.config_engine, "device", None) or "cpu"
+        variant = self.config_engine.get("model_variant", "").replace("_", "").lower()
+        if variant == "gr00tn17":
+            import flagos_robo.models.vla.gr00t_n1_7
+            import flagos_robo.models.vla.gr00t_n1_7.processor_gr00t_n1_7  # noqa: F401
+
         # ``device=`` alone is NOT enough: PI0Policy/PI05Policy.from_pretrained have no
         # ``device`` parameter, so base_policy.py's device argument lands in **kwargs and is
         # silently dropped. What actually moves the weights is ``model.to(config.device)``

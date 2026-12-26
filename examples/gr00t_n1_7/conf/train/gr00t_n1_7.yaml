@@ -1,0 +1,185 @@
+# Copyright 2026 FlagOS Contributors
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
+system:
+  batch_size: 16
+  train_steps: 10000
+  log_freq: 10
+  grad_clip_norm: 1.0  # Isaac max_grad_norm
+  use_amp: true
+  shuffle: true
+  num_workers: 8
+
+  # FSDP2 topology and precision. Every field is optional; omitting the whole
+  # block keeps the defaults wired at the call site in train_gr00t_n1_7.py.
+  #
+  # GR00T N1.7 IS wrapped per block: apply_fsdp2 passes
+  # blocks=policy.fsdp_units(). Unlike N1.5's Eagle backbone, the N1.7
+  # upstream backbone exposes NO fsdp_units() of its own (there is no
+  # "def fsdp_units" anywhere under models/vla/gr00t_n1_7/), so the unit list
+  # is assembled on the FlagOS side in modeling_gr00t_n1_7.py from the
+  # Qwen3-VL attribute paths plus the DiT blocks.
+  #
+  # fsdp:
+  #   param_dtype: bfloat16
+  #   reduce_dtype: bfloat16
+  #   block_reshard_after_forward: false
+  #   root_reshard_after_forward: true
+  #   shard_degree: -1
+  #   replicate_degree: -1
+
+  checkpoint:
+    output_directory: ${experiment.exp_dir}
+    save_checkpoint: true
+    save_freq: 1000
+    # resume_from: outputs/gr00t_n1_7_train/checkpoints/001000
+
+model:
+  # Matched against PreTrainedConfig._registry by pretrained_config.py:180-183:
+  # "gr00t_n1_7" -> replace("_","").lower() -> "gr00tn17" -> Gr00tN17Config.
+  # Must also be listed in ModelConfig.validate_model_name's valid_names
+  # (flagos_robo/train/train_config.py:305).
+  model_name: gr00t_n1_7
+
+  # Path or HuggingFace model ID for the pretrained GR00T N1.7 model.
+  checkpoint_dir: ${oc.env:FLAGOS_CHECKPOINT_DIR,/workspace/models/nvidia/GR00T-N1.7-3B}
+
+  # Gated-repo access for the Cosmos-Reason2-2B backbone. These are read by
+  # Gr00tN17Config.from_train_config and folded into the dict that upstream
+  # passes straight to from_pretrained (configuration_gr00t_n1_7.py:143-159).
+  # hf_access_token: ${oc.env:HF_TOKEN,null}
+  hf_local_files_only: false
+  # hf_cache_dir: /workspace/.cache/huggingface
+  # hf_revision: main
+
+  # Fine-tuning control. N1.7 has two levers N1.5 does not:
+  #   tune_vlln            -> action_head.set_trainable_parameters' 3rd arg
+  #                           (gr00t_n1d7.py:112-114)
+  #   tune_top_llm_layers  -> backbone.set_trainable_parameters' 3rd arg
+  #                           (modules/qwen3_backbone.py:104)
+  # Defaults below follow the upstream defaults in Gr00tN17Config: the VLM is
+  # frozen and only the projector / diffusion head / VL layernorm train.
+  tune_llm: false
+  tune_visual: false
+  tune_projector: true
+  tune_diffusion_model: true
+  tune_vlln: true
+  # 0 means "do not unfreeze any top LLM layer"; N unfreezes the last N.
+  tune_top_llm_layers: 0
+
+  compute_dtype: bfloat16
+
+  embodiment_tag: new_embodiment
+
+  # Number of future action steps predicted per forward pass. Determines
+  # action_delta_indices = [0, 1, ..., chunk_size - 1].
+  # N1.7 default is 40 (N1.5 used 16) -- Gr00tN17Config.chunk_size.
+  chunk_size: 40
+
+  # Padding dimensions. N1.7 defaults are 132/132, up from N1.5's 64/32.
+  max_state_dim: 132
+  max_action_dim: 132
+
+  normalization_mapping:
+    VISUAL: IDENTITY
+    STATE: MIN_MAX
+    ACTION: MIN_MAX
+
+  # LoRA fine-tuning (lora_rank: 0 disables LoRA)
+  # lora_rank: 0
+  # lora_alpha: 16
+  # lora_dropout: 0.1
+  # lora_full_model: false
+
+  # Module freezing. freeze_patterns apply first, keep_patterns override.
+  # Patterns are regex matched against full parameter names.
+  #   "_groot_model\\.backbone\\..*"      # Qwen3-VL backbone
+  #   "_groot_model\\.action_head\\..*"   # flow-matching action head
+  #
+  # freeze:
+  #   freeze_patterns:
+  #     - "_groot_model\\.backbone\\..*"
+
+  optimizer:
+    name: AdamW
+    lr: 1.0e-4
+    betas: [0.9, 0.999]  # Isaac adam_beta1
+    eps: 1.0e-08
+    weight_decay: 1.0e-05
+    scheduler:
+      name: cosine
+      warmup_steps: 500
+      decay_steps: 10000
+      peak_lr: 1.0e-4
+      decay_lr: 0.0  # Isaac cosine -> 0
+
+data:
+  dataset_type: lerobot
+  data_path: ${oc.env:FLAGOS_DATA_PATH,/workspace/datasets/lerobot/libero_goal_image/}
+  tolerance_s: 0.0001
+  preprocessor:
+    name: policy_preprocessor
+    steps:
+      # 1. Rename keys if needed (e.g. dataset-specific camera names)
+      - registry_name: rename_observations_processor
+        config:
+          rename_map: {}
+      # 2. Add batch dimension for single samples
+      - registry_name: to_batch_processor
+        config: {}
+      # 3. Pack video/state/action/language/embodiment.
+      #    N1.7 does NOT consume state_mask -- the action head reads only
+      #    embodiment_id / state / action / action_mask
+      #    (gr00t_n1d7.py:201,204-208,220,267) -- so this step emits no
+      #    state_mask, unlike the N1.5 chain.
+      #    state is emitted as [B, state_history_length, max_state_dim];
+      #    gr00t_n1d7.py:204 asserts shape[1] == state_history_length.
+      - registry_name: groot_n17_pack_inputs
+        config:
+          state_horizon: 1
+          action_horizon: 40
+          max_state_dim: 132
+          max_action_dim: 132
+          language_key: task
+          embodiment_tag: new_embodiment
+          normalize_min_max: true
+      # 4. Build vlm_content {text, images} for the Qwen3-VL processor.
+      #    This replaces N1.5's groot_eagle_encode (eagle_content).
+      - registry_name: groot_n17_vlm_encode
+        config:
+          model_name: ${train.model.checkpoint_dir}
+      # 5. Collate vlm_content -> input_ids / attention_mask / pixel_values /
+      #    image_grid_thw via Qwen3VLProcessor
+      #    (processing_gr00t_n1d7.py:80-86,120-127; consumed by
+      #    modules/qwen3_backbone.py:146-147).
+      #    This replaces N1.5's groot_eagle_collate.
+      - registry_name: groot_n17_vlm_collate
+        config:
+          model_name: ${train.model.checkpoint_dir}
+      # 6. Move to device
+      - registry_name: device_processor
+        config:
+          device: cuda
+          float_dtype: null
+  postprocessor:
+    name: policy_postprocessor
+    steps:
+      - registry_name: groot_n17_action_unpack_unnormalize
+        config:
+          env_action_dim: 7
+          normalize_min_max: true
+      - registry_name: device_processor
+        config:
+          device: cpu
+          float_dtype: null

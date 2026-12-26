@@ -1,0 +1,54 @@
+# Copyright 2026 FlagOS Contributors
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
+defaults:
+  - _self_
+  - train: gr00t_n1_7
+
+experiment:
+  exp_name: gr00t_n1_7_train
+  seed: 42
+  save_steps: 10000
+  load: null
+  exp_dir: outputs/${experiment.exp_name}
+  ckpt_format: torch
+  task:
+    type: train
+    backend: native
+    entrypoint: flagos_robo/train/train_gr00t_n1_7.py
+  runner:
+    per_node_task: false
+    no_shared_fs: false
+    rdzv_backend: static
+    hostfile: null
+  cmds:
+    before_start: echo "Starting GR00T N1.7 Training"
+  envs:
+    LOGLEVEL: "INFO"
+    # Same host constraint as the N1.5 example: GPU0/1 host a long-running
+    # vLLM service that pre-allocates ~94% of their memory, so requesting
+    # them fails at startup with OOM rather than a readable error.
+    CUDA_VISIBLE_DEVICES: "2,3,4,5,6,7"
+    CUDA_DEVICE_MAX_CONNECTIONS: 1
+    WANDB_MODE: offline
+    OTEL_SDK_DISABLED: true
+    # The Cosmos-Reason2-2B backbone is a gated HuggingFace repo. Export
+    # HF_TOKEN in the launching shell, or set train.model.hf_access_token.
+    # HF_TOKEN: ???
+
+action: run
+
+hydra:
+  run:
+    dir: ${experiment.exp_dir}/hydra
