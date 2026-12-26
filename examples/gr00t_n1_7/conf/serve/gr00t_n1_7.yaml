@@ -16,7 +16,7 @@
   engine_args:
     host: 0.0.0.0
     port: 5000
-    model_variant: QwenGr00t
+    model_variant: Gr00tN17
     # Point at the `pretrained_model` subdirectory of a checkpoint, not at the
     # checkpoint directory itself: `checkpoints/<step>/` only holds `pretrained_model/`
     # and `training_state/`, while the weights plus policy_preprocessor.json /

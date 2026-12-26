@@ -17,9 +17,8 @@ import json
 
 import torch
 from omegaconf import DictConfig, OmegaConf
-from PIL import Image
-from torchvision import transforms
 
+from flagos_robo.inference.utils.input_loading import load_image, load_state_from_file
 from flagos_robo.logger import logger
 from flagos_robo.models.configs.types import FeatureType, NormalizationMode, PolicyFeature
 from flagos_robo.models.pi0.configuration_pi0 import PI0Config
@@ -30,20 +29,6 @@ from flagos_robo.models.utils.constants import ACTION, OBS_STATE
 from flagos_robo.platforms import get_platform  # noqa: F401 must be before model imports
 from flagos_robo.train.processor.pipeline import get_device_override
 from flagos_robo.train.train_pi import make_pre_post_processors
-
-
-def load_image(image_path: str) -> torch.Tensor:
-    img = Image.open(image_path).convert("RGB")
-    img_tensor = transforms.ToTensor()(img)
-    if img_tensor.dim() == 3:
-        img_tensor = img_tensor.unsqueeze(0)
-    return img_tensor
-
-
-def load_state_from_file(state_path: str) -> torch.Tensor:
-    # (1, state_dim)
-    state = torch.load(state_path, map_location="cpu")
-    return state
 
 
 def run_inference(config_path: str):
